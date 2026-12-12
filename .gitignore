@@ -1,0 +1,15 @@
+# Large images & release archives (uploaded to GitHub Releases instead of git history)
+*.img
+*.img.xz
+*.xz
+*.zip
+*.tar.gz
+
+# User-provided / third-party large APKs at root
+/*.apk
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

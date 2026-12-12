@@ -96,6 +96,8 @@ fastboot reboot
 - **屏幕与 UI 适配**：水滴刘海（`105px` 状态栏高度）、圆角安全边距、`qs_tile_background_size=48dp`（修复 480dpi 下快捷设置圆形磁贴边缘裁切）。
 - **深度简体中文汉化 & 字体**：dotOS 设置/桌面扩展/SystemUI/Treble 汉化 Overlay，内置 **苹方 UI (PingFang)** 与 **筑紫s丸 (犬神志)** 字体。
 - **音频与调度优化**：`ro.config.media_vol_steps=30`（30 阶媒体音量）+ 自定义外放音量曲线（前 40% 占 60% 响度幅度、后 60% 占最后 40%）；`vm.swappiness` 与 `memcg` 设为 `10`（减少 8GB 大内存下无谓的 ZRAM 压缩开销），`top-app` `schedtune.boost=4`，UFS `sda` 设为 `noop`。
+- **彩色通知图标（免 LSPosed）**：修改 `SystemUI.apk`（`StatusBarIconView`、`NotificationIconAreaController`、`NotificationHeaderViewWrapper`，使用原厂 AOSP `platform` 密钥重签），状态栏与下拉通知卡片左上角统一显示应用彩色桌面图标（系统核心通知保留单色）。
+- **相机 HAL / 手电筒开机自恢复**：开机时自动重启 `camerahalserver` / `cameraserver` 并重载 `SystemUI`，解决偶发 `0 devices` 导致手电筒磁贴显示摄像头占用的问题。
 - **常用组件替换**：移除自带旧浏览器，内置 **Via**、**Cromite SystemWebView 153** 与 **讯飞输入法**。
 
 ### 2. 附加模块 1：`DolbyAtmos_ZTE_v1.1.7_x10max.zip`（Kitsune / Magisk 模块）
@@ -148,6 +150,8 @@ fastboot reboot
 - **屏幕与 UI 适配**：水滴刘海（`105px` 状态栏高度）、圆角安全边距、`qs_tile_background_size=48dp`（修复 480dpi 下快捷设置圆形磁贴边缘裁切）。
 - **深度简体中文汉化 & 字体**：dotOS 设置/桌面扩展/SystemUI/Treble 汉化 Overlay，内置 **苹方 UI (PingFang)** 与 **筑紫s丸 (犬神志)** 字体。
 - **音频与调度优化**：`ro.config.media_vol_steps=30`（30 阶媒体音量）+ 自定义外放音量曲线（前 40% 占 60% 响度幅度、后 60% 占最后 40%）；`vm.swappiness` 与 `memcg` 设为 `10`（减少 8GB 大内存下无谓的 ZRAM 压缩开销），`top-app` `schedtune.boost=4`，UFS `sda` 设为 `noop`。
+- **彩色通知图标（免 LSPosed）**：修改 `SystemUI.apk`（`StatusBarIconView`、`NotificationIconAreaController`、`NotificationHeaderViewWrapper`，使用原厂 AOSP `platform` 密钥重签），状态栏与下拉通知卡片左上角统一显示应用彩色桌面图标（系统核心通知保留单色）。
+- **相机 HAL / 手电筒开机自恢复**：开机时自动重启 `camerahalserver` / `cameraserver` 并重载 `SystemUI`，解决偶发 `0 devices` 导致手电筒磁贴显示摄像头占用的问题。
 - **常用组件替换**：移除自带旧浏览器，内置 **Via**、**Cromite SystemWebView 153** 与 **讯飞输入法**。
 
 ### 2. 附加模块 1：`DolbyAtmos_ZTE_v1.1.7_x10max.zip`（Kitsune / Magisk 模块）

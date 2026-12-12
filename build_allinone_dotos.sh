@@ -211,7 +211,14 @@ if [ -f /system/phh/lights.mt6873_4095.so ] && [ -f /vendor/lib64/hw/lights.mt68
         mount -o bind /system/phh/lights.mt6873_4095.so /vendor/lib64/hw/lights.mt6873.so || true
     fi
     setprop ctl.restart light-ext-hal-2-0
-fi""",
+fi
+# Honor X10 Max camera HAL recovery (runs inside phh_on_boot before sleep 30; avoids SELinux pipe denial on dumpsys)
+sleep 3
+setprop ctl.restart camerahalserver
+sleep 2
+setprop ctl.restart cameraserver
+sleep 2
+killall com.android.systemui 2>/dev/null || true""",
     1,
 )
 
@@ -241,6 +248,15 @@ esac
 """
 write_file(tune_sh, "system/phh/x10max_tune.sh", 0o755, b"u:object_r:phhsu_exec:s0\x00")
 write_file(pob_txt, "system/bin/phh-on-boot.sh", pob_mode, pob_ctx)
+
+# F2. Patched SystemUI.apk (unified colored app icons in status bar & notification shade)
+sysui_patch = os.path.join(kit, "patches", "SystemUI.apk")
+assert os.path.exists(sysui_patch), f"Missing {sysui_patch}"
+install_file(sysui_patch, "system/system_ext/priv-app/SystemUI/SystemUI.apk", 0o644, b"u:object_r:system_file:s0\x00")
+sysui_oat = os.path.join(mnt, "system/system_ext/priv-app/SystemUI/oat")
+if os.path.exists(sysui_oat):
+    shutil.rmtree(sysui_oat)
+    print("  - /system/system_ext/priv-app/SystemUI/oat (removed stale odex/vdex)")
 
 vndk_rc_path = os.path.join(mnt, "system/etc/init/vndk.rc")
 vndk_rc_ctx = get_ctx(vndk_rc_path)

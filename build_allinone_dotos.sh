@@ -245,6 +245,22 @@ case "$simswitch" in
         fi
         ;;
 esac
+
+# 3. Stop spurious boot dumpstate services holding dumpstate_wakelock (blocks deep sleep)
+setprop ctl.stop dumpstate 2>/dev/null || true
+setprop ctl.stop dumpstatez 2>/dev/null || true
+setprop ctl.stop bugreportd 2>/dev/null || true
+
+# 4. Balanced Deep Doze tuning (enter Deep Doze ~2m after screen off; preserve maintenance windows)
+if [ "$(getprop sys.boot_completed)" = "1" ] && [ -z "$(getprop sys.x10max.doze_tuned)" ]; then
+    settings put global device_idle_constants "light_after_inactive_to=30000,light_pre_idle_to=60000,light_idle_to=300000,light_idle_factor=2.0,light_max_idle_to=900000,inactive_to=120000,sensing_to=0,locating_to=0,location_accuracy=20.0,motion_inactive_to=60000,idle_after_inactive_to=0,idle_pending_to=60000,max_idle_pending_to=120000,idle_pending_factor=2.0,idle_to=3600000,max_idle_to=21600000,idle_factor=2.0,min_time_to_alarm=600000" 2>/dev/null || true
+    setprop sys.x10max.doze_tuned 1
+fi
+
+# 5. Default-enable Minimal brightness so linear lights HAL reaches hw=2 at slider minimum
+if [ -z "$(getprop persist.sys.overlay.minimal_brightness)" ]; then
+    setprop persist.sys.overlay.minimal_brightness true
+fi
 """
 write_file(tune_sh, "system/phh/x10max_tune.sh", 0o755, b"u:object_r:phhsu_exec:s0\x00")
 write_file(pob_txt, "system/bin/phh-on-boot.sh", pob_mode, pob_ctx)

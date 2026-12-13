@@ -308,6 +308,23 @@ if os.path.exists(sysui_oat):
     shutil.rmtree(sysui_oat)
     print("  - /system/system_ext/priv-app/SystemUI/oat (removed stale odex/vdex)")
 
+# F3. Patch /system/lib64/libhwui.so: bypass Mali/MEOW eglWaitSyncKHR deadlock in EglManager::fenceWait
+# Force AOSP sync_wait fallback path with 500ms timeout (prevents RenderThread/SurfaceTexture freeze & ANR)
+import struct
+hwui64_path = os.path.join(mnt, "system/lib64/libhwui.so")
+with open(hwui64_path, "r+b") as f:
+    f.seek(0x222398)
+    orig_br = struct.unpack("<I", f.read(4))[0]
+    assert orig_br == 0x34000668, f"Unexpected libhwui64 insn at 0x222398: {hex(orig_br)}"
+    f.seek(0x222474)
+    orig_to = struct.unpack("<I", f.read(4))[0]
+    assert orig_to == 0x52817701, f"Unexpected libhwui64 insn at 0x222474: {hex(orig_to)}"
+    f.seek(0x222398)
+    f.write(struct.pack("<I", 0x14000033))  # B 0x222464 (skip eglWaitSyncKHR -> sync_wait)
+    f.seek(0x222474)
+    f.write(struct.pack("<I", 0x52803e81))  # MOVZ W1, #500 (500ms timeout)
+print("  ~ /system/lib64/libhwui.so (EglManager::fenceWait -> sync_wait 500ms)")
+
 vndk_rc_path = os.path.join(mnt, "system/etc/init/vndk.rc")
 vndk_rc_ctx = get_ctx(vndk_rc_path)
 vndk_rc_mode = os.stat(vndk_rc_path).st_mode & 0o7777

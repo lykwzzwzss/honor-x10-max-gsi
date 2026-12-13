@@ -226,13 +226,19 @@ killall com.android.systemui 2>/dev/null || true""",
 tune_sh = """#!/system/bin/sh
 # Honor X10 Max (MT6873) scheduling & 5G nrslot sync
 
-# 1. Scheduling & memory tuning (minimize ZRAM swapping when RAM is plentiful)
+# 1. Scheduling, memory, network & MTK power tuning
 echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
 echo 10 > /dev/memcg/memory.swappiness 2>/dev/null || true
 echo 10 > /dev/memcg/apps/memory.swappiness 2>/dev/null || true
 echo 10 > /dev/memcg/system/memory.swappiness 2>/dev/null || true
 echo 4 > /dev/stune/top-app/schedtune.boost 2>/dev/null || true
 echo noop > /sys/block/sda/queue/scheduler 2>/dev/null || true
+echo 0 > /sys/block/sda/queue/iostats 2>/dev/null || true
+echo cubic > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
+echo 3 > /proc/sys/net/ipv4/tcp_fastopen 2>/dev/null || true
+echo 4000 > /sys/devices/system/cpu/cpufreq/schedutil/up_rate_limit_us 2>/dev/null || true
+echo 1000 > /sys/devices/system/cpu/cpufreq/schedutil/down_rate_limit_us 2>/dev/null || true
+echo 8 1 > /proc/ppm/policy_status 2>/dev/null || true
 
 # 2. Sync persist.vendor.radio.nrslot with persist.vendor.radio.simswitch
 simswitch="$(getprop persist.vendor.radio.simswitch)"
@@ -260,6 +266,34 @@ fi
 # 5. Default-enable Minimal brightness so linear lights HAL reaches hw=2 at slider minimum
 if [ -z "$(getprop persist.sys.overlay.minimal_brightness)" ]; then
     setprop persist.sys.overlay.minimal_brightness true
+fi
+
+# 6. Sync Phh TrebleApp custom font selection into Android ThemeOverlayController
+if [ "$(getprop sys.boot_completed)" = "1" ] && [ -z "$(getprop sys.x10max.font_synced)" ]; then
+    phh_prefs="/data/user/0/me.phh.treble.app/shared_prefs/me.phh.treble.app_preferences.xml"
+    if [ -f "$phh_prefs" ]; then
+        phh_font="$(sed -n 's/.*name="key_custom_font_family">\\([^<]*\\)<.*/\\1/p' "$phh_prefs" 2>/dev/null | head -n 1)"
+        if [ -n "$phh_font" ]; then
+            cur_theme="$(settings get secure theme_customization_overlay_packages 2>/dev/null)"
+            case "$cur_theme" in
+                *android.theme.customization.font*)
+                    new_theme="$(printf '%s' "$cur_theme" | sed "s/\\"android\\.theme\\.customization\\.font\\":\\"[^\\"]*\\"/\\"android.theme.customization.font\\":\\"$phh_font\\"/")"
+                    if [ -n "$new_theme" ] && [ "$new_theme" != "$cur_theme" ]; then
+                        settings put secure theme_customization_overlay_packages "$new_theme" 2>/dev/null || true
+                    fi
+                    ;;
+                ""|"null"|"{}")
+                    settings put secure theme_customization_overlay_packages "{\\"android.theme.customization.font\\":\\"$phh_font\\"}" 2>/dev/null || true
+                    ;;
+                *})
+                    new_theme="${cur_theme%\\}},\\"android.theme.customization.font\\":\\"$phh_font\\"}"
+                    settings put secure theme_customization_overlay_packages "$new_theme" 2>/dev/null || true
+                    ;;
+            esac
+            cmd overlay enable-exclusive --category "$phh_font" 2>/dev/null || true
+        fi
+    fi
+    setprop sys.x10max.font_synced 1
 fi
 """
 write_file(tune_sh, "system/phh/x10max_tune.sh", 0o755, b"u:object_r:phhsu_exec:s0\x00")

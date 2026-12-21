@@ -216,9 +216,7 @@ fi
 sleep 3
 setprop ctl.restart camerahalserver
 sleep 2
-setprop ctl.restart cameraserver
-sleep 2
-killall com.android.systemui 2>/dev/null || true""",
+setprop ctl.restart cameraserver""",
     1,
 )
 
@@ -290,7 +288,9 @@ if [ "$(getprop sys.boot_completed)" = "1" ] && [ -z "$(getprop sys.x10max.font_
                     settings put secure theme_customization_overlay_packages "$new_theme" 2>/dev/null || true
                     ;;
             esac
-            cmd overlay enable-exclusive --category "$phh_font" 2>/dev/null || true
+            if ! cmd overlay list 2>/dev/null | grep -q "^\\[x\\] $phh_font\\$"; then
+                cmd overlay enable-exclusive --category "$phh_font" 2>/dev/null || true
+            fi
         fi
     fi
     setprop sys.x10max.font_synced 1
@@ -325,11 +325,53 @@ with open(hwui64_path, "r+b") as f:
     f.write(struct.pack("<I", 0x52803e81))  # MOVZ W1, #500 (500ms timeout)
 print("  ~ /system/lib64/libhwui.so (EglManager::fenceWait -> sync_wait 500ms)")
 
+x10max_sensor_fix_sh = """#!/system/bin/sh
+# Honor X10 Max (MT6873): sensors-hal-1-2_hw starts ~0.5s before /dev/hf_manager
+# finishes permissions/restorecon at boot, leaving only 8 virtual sensors.
+# Wait for nanohub ready & /dev/hf_manager, then restart HAL once if it missed it.
+
+[ "$(getprop sys.x10max.sensor_fix_done)" = "1" ] && exit 0
+setprop sys.x10max.sensor_fix_done 1
+
+i=0
+while [ $i -lt 30 ]; do
+    state="$(cat /sys/bus/platform/drivers/mtk_nanohub/state 2>/dev/null)"
+    case "$state" in
+        ready*)
+            [ -c /dev/hf_manager ] && break
+            ;;
+    esac
+    sleep 0.2
+    i=$((i + 1))
+done
+
+sleep 2
+
+pid="$(pidof vendor.huawei.hardware.sensors@1.2-service 2>/dev/null)"
+if [ -n "$pid" ]; then
+    if ! ls -l /proc/"$pid"/fd 2>/dev/null | grep -q '/dev/hf_manager'; then
+        setprop ctl.restart sensors-hal-1-2_hw
+    fi
+fi
+"""
+write_file(x10max_sensor_fix_sh, "system/phh/x10max_sensor_fix.sh", 0o755, b"u:object_r:phhsu_exec:s0\x00")
+
 vndk_rc_path = os.path.join(mnt, "system/etc/init/vndk.rc")
 vndk_rc_ctx = get_ctx(vndk_rc_path)
 vndk_rc_mode = os.stat(vndk_rc_path).st_mode & 0o7777
 vndk_rc_txt = open(vndk_rc_path, "r", encoding="utf-8").read()
 x10max_rc_block = """
+# Honor X10 Max sensor HAL early boot race fix
+service x10max_sensor_fix /system/phh/x10max_sensor_fix.sh
+    user root
+    group root system
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+on property:ro.boottime.sensors-hal-1-2_hw=*
+    start x10max_sensor_fix
+
 # Honor X10 Max scheduling & 5G nrslot auto-sync
 on property:sys.boot_completed=1
     exec u:r:phhsu_daemon:s0 root -- /system/phh/x10max_tune.sh

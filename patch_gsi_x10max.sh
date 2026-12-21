@@ -59,11 +59,18 @@ cil = os.path.join(mnt, 'system/etc/selinux/mapping/29.0.compat.cil')
 assert os.path.exists(cil), f'Missing {cil}'
 cil_ctx = get_selinux(cil)
 cil_txt = open(cil, 'r', encoding='utf-8').read()
-rule = '(roletype object_r sysfs_graphics_fb0_lcd_model)'
-if rule not in cil_txt:
-    if not cil_txt.endswith('\n'):
-        cil_txt += '\n'
-    cil_txt += f'; Honor X10 Max vendor_sepolicy.cil:278 fix\n{rule}\n'
+cil_rules = [
+    ('; Honor X10 Max vendor_sepolicy.cil:278 fix', '(roletype object_r sysfs_graphics_fb0_lcd_model)'),
+    ('; Honor X10 Max sensor HAL nanohub ready state read fix (MT6873)', '(allow hal_sensors_default sysfs_mtk_nanohub_state (file (ioctl read getattr lock map open)))'),
+]
+changed = False
+for comment, rule in cil_rules:
+    if rule not in cil_txt:
+        if not cil_txt.endswith('\n'):
+            cil_txt += '\n'
+        cil_txt += f'{comment}\n{rule}\n'
+        changed = True
+if changed:
     open(cil, 'w', encoding='utf-8').write(cil_txt)
     os.chmod(cil, 0o644)
     os.chown(cil, 0, 0)

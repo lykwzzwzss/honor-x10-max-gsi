@@ -420,6 +420,105 @@ with zipfile.ZipFile(ifly_apk) as zf:
             os.chown(dst_so, 0, 0)
             os.setxattr(dst_so, "security.selinux", sys_ctx)
             print(f"  + /system/product/app/iFlytekIME/lib/arm64/{fn}")
+
+# H. Normalize build properties & fingerprint to stock Honor X10 Max (KKG-AN00)
+#    and hide /system/phh directory listing from regular apps (keep adb/dev mode intact)
+STOCK_FP = "Huawei/MT6873/MT6873_KKG-AN00:11/QP1A.190711.020/20230203165120:user/release-keys"
+STOCK_ID = "QP1A.190711.020"
+STOCK_INC = "20230203165120"
+
+def patch_prop_file(rel_path, updates):
+    path = os.path.join(mnt, rel_path.lstrip("/"))
+    if not os.path.exists(path):
+        print(f"  ! skip missing /{rel_path.lstrip('/')}")
+        return
+    ctx = get_ctx(path)
+    mode = os.stat(path).st_mode & 0o7777
+    lines = open(path, "r", encoding="utf-8").read().splitlines()
+    seen = set()
+    out = []
+    for line in lines:
+        if "=" in line and not line.lstrip().startswith("#"):
+            k = line.split("=", 1)[0].strip()
+            if k in updates:
+                out.append(f"{k}={updates[k]}")
+                seen.add(k)
+                continue
+        out.append(line)
+    for k, v in updates.items():
+        if k not in seen:
+            out.append(f"{k}={v}")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    os.chmod(path, mode)
+    os.chown(path, 0, 0)
+    os.setxattr(path, "security.selinux", ctx)
+    print(f"  ~ /{rel_path.lstrip('/')} ({len(updates)} props normalized)")
+
+patch_prop_file("system/build.prop", {
+    "ro.system.build.fingerprint": STOCK_FP,
+    "ro.system.build.id": STOCK_ID,
+    "ro.system.build.tags": "release-keys",
+    "ro.system.build.type": "user",
+    "ro.system.build.version.incremental": STOCK_INC,
+    "ro.product.system.brand": "HONOR",
+    "ro.product.system.device": "MT6873_KKG-AN00",
+    "ro.product.system.manufacturer": "HUAWEI",
+    "ro.product.system.model": "KKG-AN00",
+    "ro.product.system.name": "KKG-AN00",
+    "ro.build.id": STOCK_ID,
+    "ro.build.display.id": STOCK_ID,
+    "ro.build.version.incremental": STOCK_INC,
+    "ro.build.type": "user",
+    "ro.build.user": "builder",
+    "ro.build.host": "huawei-build",
+    "ro.build.tags": "release-keys",
+    "ro.build.flavor": "KKG-AN00-user",
+    "ro.product.locale": "zh-CN",
+    "ro.build.product": "KKG-AN00",
+    "ro.build.description": f"MT6873_KKG-AN00-user 11 {STOCK_ID} {STOCK_INC} release-keys",
+    "ro.build.fingerprint": STOCK_FP,
+    "ro.dot.device": "KKG-AN00",
+    "ro.dot.fingerprint": STOCK_FP,
+})
+
+patch_prop_file("system/product/build.prop", {
+    "ro.product.build.fingerprint": STOCK_FP,
+    "ro.product.build.id": STOCK_ID,
+    "ro.product.build.tags": "release-keys",
+    "ro.product.build.type": "user",
+    "ro.product.build.version.incremental": STOCK_INC,
+    "ro.product.product.brand": "HONOR",
+    "ro.product.product.device": "MT6873_KKG-AN00",
+    "ro.product.product.manufacturer": "HUAWEI",
+    "ro.product.product.model": "KKG-AN00",
+    "ro.product.product.name": "KKG-AN00",
+})
+
+patch_prop_file("system/system_ext/build.prop", {
+    "ro.system_ext.build.fingerprint": STOCK_FP,
+    "ro.system_ext.build.id": STOCK_ID,
+    "ro.system_ext.build.tags": "release-keys",
+    "ro.system_ext.build.type": "user",
+    "ro.system_ext.build.version.incremental": STOCK_INC,
+    "ro.product.system_ext.brand": "HONOR",
+    "ro.product.system_ext.device": "MT6873_KKG-AN00",
+    "ro.product.system_ext.manufacturer": "HUAWEI",
+    "ro.product.system_ext.model": "KKG-AN00",
+    "ro.product.system_ext.name": "KKG-AN00",
+})
+
+# Keep ro.adb.secure untouched per user preference; disable ro.debuggable
+patch_prop_file("system/etc/prop.default", {
+    "ro.secure": "1",
+    "ro.debuggable": "0",
+})
+
+phh_dir = os.path.join(mnt, "system/phh")
+if os.path.isdir(phh_dir):
+    os.chown(phh_dir, 0, 1000)  # root:system
+    os.chmod(phh_dir, 0o750)
+    print("  ~ /system/phh (chmod 0750 root:system)")
 PYEOF
 
 sync

@@ -325,6 +325,26 @@ with open(hwui64_path, "r+b") as f:
     f.write(struct.pack("<I", 0x52803e81))  # MOVZ W1, #500 (500ms timeout)
 print("  ~ /system/lib64/libhwui.so (EglManager::fenceWait -> sync_wait 500ms)")
 
+# F4. Patch libstagefright.so (64-bit & 32-bit): raise ACodec::queryCapabilities OMX profile/level limit
+#     Default 0x21 (33) truncates OMX.MTK.VIDEO.DECODER.AVC before High profile and HEVC at Main10/3.
+sf64_path = os.path.join(mnt, "system/lib64/libstagefright.so")
+with open(sf64_path, "r+b") as f:
+    f.seek(0xb37cc)
+    orig_sf64 = struct.unpack("<I", f.read(4))[0]
+    assert orig_sf64 == 0x7100879f, f"Unexpected libstagefright64 insn at 0xb37cc: {hex(orig_sf64)}"
+    f.seek(0xb37cc)
+    f.write(struct.pack("<I", 0x7104079f))  # cmp w28, #0x101
+print("  ~ /system/lib64/libstagefright.so (OMX profile/level query limit 33 -> 257)")
+
+sf32_path = os.path.join(mnt, "system/lib/libstagefright.so")
+with open(sf32_path, "r+b") as f:
+    f.seek(0x71d94)
+    orig_sf32 = struct.unpack("<H", f.read(2))[0]
+    assert orig_sf32 == 0x2e21, f"Unexpected libstagefright32 insn at 0x71d94: {hex(orig_sf32)}"
+    f.seek(0x71d94)
+    f.write(struct.pack("<H", 0x2eff))  # cmp r6, #0xff
+print("  ~ /system/lib/libstagefright.so (OMX profile/level query limit 33 -> 255)")
+
 x10max_sensor_fix_sh = """#!/system/bin/sh
 # Honor X10 Max (MT6873): sensors-hal-1-2_hw starts ~0.5s before /dev/hf_manager
 # finishes permissions/restorecon at boot, leaving only 8 virtual sensors.
